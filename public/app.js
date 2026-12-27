@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { setMe } from './lib.js';
 import { showInvite, showLogin } from './login.js';
 import { loadPeople, wirePeople } from './people.js';
+import { loadTasks, wireTasks } from './tasks.js';
 import { loadThread, wireComposer } from './thread.js';
 import { startUpdates } from './updates.js';
 
@@ -19,6 +20,7 @@ function showScreen(name) {
   if (name !== 'chat' && !document.getElementById('chat').hidden) stickToBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
   document.getElementById('chat').hidden = name !== 'chat';
   document.getElementById('agents').hidden = name !== 'agents';
+  document.getElementById('tasks').hidden = name !== 'tasks';
   if (name === 'chat') {
     if (stickToBottom) thread.scrollTop = thread.scrollHeight;
     document.getElementById('message').dispatchEvent(new Event('input'));
@@ -42,8 +44,11 @@ async function start() {
   showScreen('chat');
   document.getElementById('open-agents').onclick = () => showScreen('agents');
   document.getElementById('close-agents').onclick = () => showScreen('chat');
+  document.getElementById('open-tasks').onclick = () => { showScreen('tasks'); loadTasks(true).catch(showError); };
+  document.getElementById('close-tasks').onclick = () => showScreen('chat');
   document.getElementById('sign-out').onclick = () => { api('POST', '/api/logout').then(() => location.reload(), showError); };
   wireComposer();
+  wireTasks();
   wirePeople();
   // Polling starts first, so a failed first load still recovers on the next refresh.
   startUpdates();

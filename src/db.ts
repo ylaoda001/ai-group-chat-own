@@ -7,7 +7,7 @@ export type Db = DatabaseSync;
 export const DEFAULT_SETTINGS = { reply_budget: 8, max_handoffs: 3, daily_cap: 60 } as const;
 
 /** The schema version openDb brings every database to (PRAGMA user_version). */
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 /** SCHEMA_V0 is the first version. Once a database exists, never edit it: add a migration instead. */
 export const SCHEMA_V0 = `
@@ -106,7 +106,28 @@ CREATE TABLE attachments (
 CREATE INDEX attachments_message ON attachments (message_id);
 `;
 
-const MIGRATIONS = [TO_VERSION_1, TO_VERSION_2];
+/**
+ * Version 3, task cards. One row per card, fixed five states (the group's own words), completed cards are
+ * archived after a week by the app and never deleted, so archived_at only ever gets stamped, rows stay.
+ */
+const TO_VERSION_3 = `
+CREATE TABLE tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  next_step TEXT NOT NULL DEFAULT '',
+  waiting_for TEXT NOT NULL DEFAULT '',
+  due_at TEXT,
+  status TEXT NOT NULL DEFAULT '待拍板' CHECK (status IN ('待拍板', '进行中', '等老大', '暂停', '已完成')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  completed_at TEXT,
+  archived_at TEXT
+);
+CREATE INDEX tasks_status ON tasks (status, archived_at);
+`;
+
+const MIGRATIONS = [TO_VERSION_1, TO_VERSION_2, TO_VERSION_3];
 
 /**
  * Opens the chat database, creating the folder, schema and seed rows if needed, and migrating it to DB_VERSION.

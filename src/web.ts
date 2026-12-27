@@ -12,6 +12,7 @@ import { INVITE_GONE, MAX_NAME, type Member, MemberError, type Members } from '.
 import type { RateLimiter } from './ratelimit.js';
 import { clearedSessionCookie, readCookie, SESSION_COOKIE, sessionCookie, type Sessions } from './sessions.js';
 import { type Limits, type Settings, SettingsError } from './settings.js';
+import { TaskError, type Tasks } from './tasks.js';
 
 export type RouteContext = {
   /** The signed-in person (the owner or someone added), or null. */
@@ -38,6 +39,7 @@ export type AppDeps = {
   nameLimiter: RateLimiter;
   version: string;
   attachments?: Attachments;
+  tasks?: Tasks;
   log: (line: string) => void;
   extraRoutes?: ExtraRoute[];
 };
@@ -65,6 +67,7 @@ const STATIC: Record<string, [URL, string]> = {
   '/thread.js': [pub('thread.js'), JS],
   '/people.js': [pub('people.js'), JS],
   '/updates.js': [pub('updates.js'), JS],
+  '/tasks.js': [pub('tasks.js'), JS],
 };
 
 export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResponse) => void {
@@ -121,7 +124,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, deps: AppDeps):
     }
     for (const route of deps.extraRoutes ?? []) if (await route(req, res, url, ctx)) return;
   } catch (e) {
-    if (e instanceof ChatError || e instanceof MemberError || e instanceof SettingsError) return sendJson(res, 400, { error: e.message });
+    if (e instanceof ChatError || e instanceof MemberError || e instanceof SettingsError || e instanceof TaskError) return sendJson(res, 400, { error: e.message });
     const status = e instanceof Error ? (e as Error & { status?: unknown }).status : undefined;
     if (typeof status === 'number' && status >= 400 && status < 500) return sendJson(res, status, { error: (e as Error).message });
     throw e;
@@ -287,6 +290,21 @@ async function apiRoute(req: IncomingMessage, res: ServerResponse, url: URL, met
     // Using a new link for someone who joined replaces their password, so everyone sees who made it.
     if (person.joined) deps.chat.inviteRenewed(person, me);
     sendJson(res, 200, { member: publicMember(person), inviteLink: inviteLink(deps, token) });
+    return true;
+  }
+
+  if (p === '/api/tasks' && (method === 'GET' || method === 'POST')) {
+    if (!owner()) return true;
+    if (!deps.tasks) { sendJson(res, 404, { error: 'Task cards are off.' }); return true; }
+    if (method === 'POST') { sendJson(res, 200, { task: deps.tasks.create(await ctx.body()) }); return true; }
+    sendJson(res, 200, { tasks: deps.tasks.list(url.searchParams.get('archived') === '1') });
+    return true;
+  }
+  const taskUpdate = /^\/api\/tasks\/(\d+)$/.exec(p);
+  if (method === 'POST' && taskUpdate) {
+    if (!owner()) return true;
+    if (!deps.tasks) { sendJson(res, 404, { error: 'Task cards are off.' }); return true; }
+    sendJson(res, 200, { task: deps.tasks.update(Number(taskUpdate[1]), await ctx.body()) });
     return true;
   }
   if (p === '/api/settings' && (method === 'GET' || method === 'POST')) {

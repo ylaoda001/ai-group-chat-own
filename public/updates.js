@@ -1,4 +1,5 @@
 import { loadPeople } from './people.js';
+import { loadTasks } from './tasks.js';
 import { loadThread } from './thread.js';
 
 /** Refreshes every 5 seconds while the page is visible. An expired session reloads the page, which shows the sign-in. */
@@ -8,5 +9,6 @@ export function startUpdates() {
     if (document.visibilityState !== 'visible') return;
     loadThread().catch(onError);
     loadPeople().catch(onError);
+    loadTasks().catch(onError);
   }, 5000);
 }

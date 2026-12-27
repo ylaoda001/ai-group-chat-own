@@ -7,7 +7,7 @@ const read = (name: string) => readFileSync(new URL(name, dir), 'utf8');
 const files = readdirSync(dir).filter((name) => !name.startsWith('.'));
 const scripts = files.filter((f) => f.endsWith('.js'));
 /** The page scripts the server serves (src/web.ts STATIC). A module outside this list would answer 404. */
-const SERVED = ['api.js', 'app.js', 'lib.js', 'login.js', 'people.js', 'thread.js', 'updates.js'];
+const SERVED = ['api.js', 'app.js', 'lib.js', 'login.js', 'people.js', 'tasks.js', 'thread.js', 'updates.js'];
 
 describe('page contract', () => {
   it('the scripts in public/ are exactly the ones the import check treats as served, so every served script is checked', () => {
@@ -55,7 +55,7 @@ describe('page contract', () => {
       'budget', 'member-list', 'join-card', 'join-title', 'join-card-text', 'copy-card', 'copy-key', 'close-card',
       'add-agent', 'agent-name', 'sign-out', 'login-user', 'invite', 'invite-form', 'invite-heading', 'invite-welcome',
       'invite-user', 'invite-password', 'invite-again', 'invite-error', 'people-list', 'invite-panel', 'invite-title',
-      'invite-link-text', 'copy-invite', 'close-invite', 'add-person', 'person-name'];
+      'invite-link-text', 'copy-invite', 'close-invite', 'add-person', 'person-name', 'open-tasks', 'tasks', 'close-tasks', 'toggle-archived', 'tasks-error', 'tasks-empty', 'task-list', 'add-task', 'task-title', 'task-owner', 'task-next', 'task-waiting', 'task-due', 'task-status'];
     expect(required.filter((id) => !ids.has(id))).toEqual([]);
   });
 });
