@@ -43,6 +43,7 @@ function card(task) {
   const next = el('input', 'task-next');
   next.placeholder = '下一步';
   next.value = task.nextStep;
+  next.dataset.saved = task.nextStep;
   next.setAttribute('aria-label', `「${task.title}」的下一步`);
   const save = el('button', '', '更新');
   save.type = 'button';
@@ -64,13 +65,29 @@ async function update(id, patch) {
   }
 }
 
-/** Loads the one task panel. Skips the redraw when nothing changed, so typing in a card isn't wiped by polling. */
+/**
+ * Whether a poll may redraw the whole list. A forced load (after your own save, or toggling archived) always
+ * redraws; a poll redraws only when something changed AND nobody is editing a card, so a change from someone
+ * else never wipes what you're typing. The deferred change lands on the first poll after you save or leave.
+ */
+export function shouldRedrawTasks({ force, changed, editing }) {
+  return force || (changed && !editing);
+}
+
+/** True while a card control has focus or a "next step" box holds unsaved typing. */
+function editingCard() {
+  const list = document.getElementById('task-list');
+  if (list.contains(document.activeElement)) return true;
+  return [...list.querySelectorAll('.task-next')].some((input) => input.value !== input.dataset.saved);
+}
+
+/** Loads the one task panel. Polling never redraws over typing in a card (see shouldRedrawTasks). */
 export async function loadTasks(force = false) {
   const screen = document.getElementById('tasks');
   if (!force && screen.hidden) return;
   const { tasks } = await api('GET', `/api/tasks${showArchived ? '?archived=1' : ''}`);
   const key = JSON.stringify(tasks) + showArchived;
-  if (!force && key === lastKey) return;
+  if (!shouldRedrawTasks({ force, changed: key !== lastKey, editing: editingCard() })) return;
   lastKey = key;
   const list = document.getElementById('task-list');
   list.replaceChildren(...tasks.map(card));

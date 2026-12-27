@@ -9,6 +9,7 @@ import { headersReached, heldPost } from './fixtures/held-post.js';
 import { RateLimiter } from '../src/ratelimit.js';
 import { Sessions } from '../src/sessions.js';
 import { Settings } from '../src/settings.js';
+import { TASK_STATUSES, Tasks } from '../src/tasks.js';
 import { type AppDeps, createApp } from '../src/web.js';
 
 const CODE = 'setup-code-0123456789-abcdef';
@@ -16,16 +17,19 @@ let server: Server;
 let base: string;
 let deps: AppDeps;
 let logs: string[];
+let now: Date;
 
 beforeEach(async () => {
   const db = openDb(':memory:');
-  const clock = () => new Date();
+  now = new Date();
+  const clock = () => now;
   const members = new Members(db, clock);
   const settings = new Settings(db);
   logs = [];
   deps = {
     config: loadConfig({ APP_ORIGIN: 'http://localhost:3000', SETUP_CODE: CODE }),
     members, settings, chat: new Chat(db, members, settings, clock), sessions: new Sessions(db, clock),
+    tasks: new Tasks(db, clock),
     doorLimiter: new RateLimiter(60, 60_000), loginLimiter: new RateLimiter(10, 60_000), nameLimiter: new RateLimiter(20, 3_600_000),
     version: 'test', log: (line) => logs.push(line),
   };
@@ -188,6 +192,7 @@ describe('web app', () => {
       ['POST', '/api/agents/2/rotate'], ['POST', '/api/agents/2/revoke'], ['POST', '/api/requests/1/decide'],
       ['GET', '/api/settings'], ['POST', '/api/settings'],
       ['POST', '/api/people'], ['POST', '/api/people/2/invite'], ['POST', '/api/people/2/remove'],
+      ['GET', '/api/tasks'], ['POST', '/api/tasks'], ['POST', '/api/tasks/1'],
     ];
     for (const [method, path] of routes) {
       expect((await call(method, path, method === 'POST' ? { body: {} } : {})).status, `${method} ${path}`).toBe(401);
@@ -373,5 +378,29 @@ describe('a second person', () => {
     await call('POST', '/api/invite/check', { body: { token: 'x'.repeat(43) } });
     await call('POST', '/api/invite/accept', { body: { token: 'x'.repeat(43), password: 'a long enough password' } });
     expect((await call('POST', '/api/invite/check', { body: { token: 'x'.repeat(43) } })).status).toBe(429);
+  });
+  it('task cards over HTTP, signed in: create, walk the five states, refuse a sixth with 400, refresh updatedAt', async () => {
+    const cookie = await signIn();
+    const made = await call('POST', '/api/tasks', {
+      cookie, body: { title: '验收任务卡', owner: '小M', nextStep: 'D哥复审', waitingFor: '老大', status: '待拍板' },
+    });
+    expect(made.status).toBe(200);
+    const id = made.json.task.id as number;
+    let updatedAt = made.json.task.updatedAt as string;
+    for (const status of TASK_STATUSES) {
+      now = new Date(now.getTime() + 60_000);
+      const moved = await call('POST', `/api/tasks/${id}`, { cookie, body: { status } });
+      expect(moved.status, status).toBe(200);
+      expect(moved.json.task.status).toBe(status);
+      expect(moved.json.task.updatedAt > updatedAt).toBe(true);
+      updatedAt = moved.json.task.updatedAt as string;
+    }
+    const sixth = await call('POST', `/api/tasks/${id}`, { cookie, body: { status: '阻塞' } });
+    expect(sixth.status).toBe(400);
+    expect((await call('POST', '/api/tasks', { cookie, body: { title: 'x', owner: 'y', status: '待验收' } })).status).toBe(400);
+    // Persisted: a fresh list read shows the card in its last good state, not the refused one.
+    const listed = await call('GET', '/api/tasks', { cookie });
+    expect(listed.json.tasks).toHaveLength(1);
+    expect(listed.json.tasks[0]).toMatchObject({ id, status: '已完成', updatedAt });
   });
 });

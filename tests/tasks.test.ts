@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db.js';
 import { TASK_STATUSES, TaskError, Tasks } from '../src/tasks.js';
+import { shouldRedrawTasks } from '../public/tasks.js';
 
 function setup(start = '2026-12-27T11:00:00.000Z') {
   let now = new Date(start);
@@ -60,7 +61,9 @@ describe('task cards', () => {
     const open = tasks.create({ title: '还在做的', owner: 'D哥', status: '进行中' });
     advance(6 * DAY);
     expect(tasks.list().map((t) => t.id)).toContain(done.id);
-    advance(DAY + 1000);
+    advance(DAY - 1000); // one second short of a full week: still active
+    expect(tasks.list().map((t) => t.id)).toContain(done.id);
+    advance(1000); // exactly seven days after completion: archived
     expect(tasks.list().map((t) => t.id)).toEqual([open.id]);
     const all = tasks.list(true);
     expect(all.map((t) => t.id).sort()).toEqual([done.id, open.id].sort());
@@ -84,5 +87,16 @@ describe('task cards', () => {
     expect(reopened.completedAt).toBeNull();
     expect(reopened.archivedAt).toBeNull();
     expect(tasks.list().map((t) => t.id)).toContain(card.id);
+  });
+
+  it('polling never redraws over typing in a card, even when someone else changed a card', () => {
+    // Nothing changed: no redraw, editing or not.
+    expect(shouldRedrawTasks({ force: false, changed: false, editing: false })).toBe(false);
+    expect(shouldRedrawTasks({ force: false, changed: false, editing: true })).toBe(false);
+    // Changed while editing: deferred, so the typing survives; the next poll after saving redraws.
+    expect(shouldRedrawTasks({ force: false, changed: true, editing: true })).toBe(false);
+    expect(shouldRedrawTasks({ force: false, changed: true, editing: false })).toBe(true);
+    // Your own save / toggling archived forces a redraw.
+    expect(shouldRedrawTasks({ force: true, changed: false, editing: true })).toBe(true);
   });
 });
