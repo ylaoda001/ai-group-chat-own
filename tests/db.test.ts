@@ -51,7 +51,7 @@ describe('openDb', () => {
     const db = openDb(':memory:');
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((r) => r.name);
     // Exactly these, so a table nothing uses can't linger: SQLite's own sqlite_sequence is not ours.
-    expect(tables.filter((name) => !name.startsWith('sqlite_')).sort()).toEqual(['attachments', 'event_subscriptions', 'members', 'messages', 'requests', 'sessions', 'settings', 'tasks']);
+    expect(tables.filter((name) => !name.startsWith('sqlite_')).sort()).toEqual(['attachments', 'decisions', 'event_subscriptions', 'members', 'messages', 'requests', 'sessions', 'settings', 'tasks']);
     expect(tables).not.toContain('members_v1');
     expect(version(db)).toBe(DB_VERSION);
     expect(columns(db, 'members')).toEqual(expect.arrayContaining(['wake_url', 'wake_key_sealed', 'last_wake_at', 'last_wake_status', 'password_hash', 'invite_hash', 'invite_expires_at']));
@@ -80,11 +80,11 @@ describe('openDb', () => {
     b.close();
     expect(backupsIn(dir)).toEqual([]);
   });
-  it('migrates a version-0 database to version 3, keeping every row, after copying it', () => {
+  it('migrates a version-0 database to version 4, keeping every row, after copying it', () => {
     const dir = versionZero();
     const logs: string[] = [];
     const db = openDb(dir, (line) => logs.push(line));
-    expect(version(db)).toBe(3);
+    expect(version(db)).toBe(4);
     expect(db.prepare('SELECT id, name, kind, key_hash, read_position, revoked_at, wake_url, last_wake_status, password_hash FROM members ORDER BY id').all()).toEqual([
       { id: 1, name: 'Owner', kind: 'owner', key_hash: null, read_position: 0, revoked_at: null, wake_url: null, last_wake_status: null, password_hash: null },
       { id: 2, name: 'Muse', kind: 'agent', key_hash: 'aa', read_position: 3, revoked_at: null, wake_url: null, last_wake_status: null, password_hash: null },
@@ -112,11 +112,11 @@ describe('openDb', () => {
     expect(version(copy)).toBe(0);
     expect(copy.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 4 });
     copy.close();
-    expect(logs).toEqual([expect.stringMatching(/^database: copied to .+chat-before-v1-.+\.db before migrating$/), 'database: migrated to version 1', 'database: migrated to version 2', 'database: migrated to version 3']);
+    expect(logs).toEqual([expect.stringMatching(/^database: copied to .+chat-before-v1-.+\.db before migrating$/), 'database: migrated to version 1', 'database: migrated to version 2', 'database: migrated to version 3', 'database: migrated to version 4']);
     db.close();
     // Opening it again neither migrates nor copies again.
     openDb(dir, (line) => logs.push(line)).close();
-    expect(logs).toHaveLength(4);
+    expect(logs).toHaveLength(5);
     expect(backupsIn(dir)).toHaveLength(1);
   });
   it('rolls the whole migration back, and refuses to open, when it would leave a broken reference', () => {

@@ -7,7 +7,7 @@ export type Db = DatabaseSync;
 export const DEFAULT_SETTINGS = { reply_budget: 8, max_handoffs: 3, daily_cap: 60 } as const;
 
 /** The schema version openDb brings every database to (PRAGMA user_version). */
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 /** SCHEMA_V0 is the first version. Once a database exists, never edit it: add a migration instead. */
 export const SCHEMA_V0 = `
@@ -127,7 +127,27 @@ CREATE TABLE tasks (
 CREATE INDEX tasks_status ON tasks (status, archived_at);
 `;
 
-const MIGRATIONS = [TO_VERSION_1, TO_VERSION_2, TO_VERSION_3];
+/**
+ * Version 4, the decision ledger （决策台账， message 406 option A). One row per ruling: what was
+ * decided, its place in the order, and the message it came from. Rows are never deleted;
+ * a ruling that no longer holds is marked 已作废 instead.
+ */
+const TO_VERSION_4 = `
+CREATE TABLE decisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  seq TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '已拍板' CHECK (status IN ('已拍板', '进行中', '已完成', '已作废')),
+  message_id INTEGER,
+  note TEXT NOT NULL DEFAULT '',
+  recorded_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX decisions_status ON decisions (status);
+`;
+
+const MIGRATIONS = [TO_VERSION_1, TO_VERSION_2, TO_VERSION_3, TO_VERSION_4];
 
 /**
  * Opens the chat database, creating the folder, schema and seed rows if needed, and migrating it to DB_VERSION.

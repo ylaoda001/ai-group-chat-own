@@ -9,6 +9,7 @@ import { Members } from './members.js';
 import { RateLimiter } from './ratelimit.js';
 import { Sessions } from './sessions.js';
 import { Settings } from './settings.js';
+import { Decisions } from './decisions.js';
 import { Tasks } from './tasks.js';
 import { Wakes, wakeOnTag, wakeRoutes } from './wake.js';
 import { createApp, type ExtraRoute } from './web.js';
@@ -31,6 +32,7 @@ const chat = new Chat(db, members, settings, clock, config.timeZone);
 const sessions = new Sessions(db, clock);
 const attachments = new Attachments(db, config.dataDir);
 const tasks = new Tasks(db, clock);
+const decisions = new Decisions(db, clock);
 const doorLimiter = new RateLimiter(60, 60_000);
 const wakes = new Wakes(db, members, clock, config.dataKey);
 const eventsDoor = new EventsDoor(db, chat, clock, config.dataKey);
@@ -43,7 +45,7 @@ const extraRoutes: ExtraRoute[] = [
 ];
 
 const server = createServer(createApp({
-  config, members, chat, settings, sessions, attachments, tasks, version: VERSION, log, extraRoutes, doorLimiter,
+  config, members, chat, settings, sessions, attachments, tasks, decisions, version: VERSION, log, extraRoutes, doorLimiter,
   loginLimiter: new RateLimiter(10, 60_000),
   nameLimiter: new RateLimiter(20, 3_600_000),
 }));

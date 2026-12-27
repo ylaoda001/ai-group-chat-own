@@ -12,6 +12,7 @@ import { INVITE_GONE, MAX_NAME, type Member, MemberError, type Members } from '.
 import type { RateLimiter } from './ratelimit.js';
 import { clearedSessionCookie, readCookie, SESSION_COOKIE, sessionCookie, type Sessions } from './sessions.js';
 import { type Limits, type Settings, SettingsError } from './settings.js';
+import { DecisionError, type Decisions } from './decisions.js';
 import { TaskError, type Tasks } from './tasks.js';
 
 export type RouteContext = {
@@ -40,6 +41,7 @@ export type AppDeps = {
   version: string;
   attachments?: Attachments;
   tasks?: Tasks;
+  decisions?: Decisions;
   log: (line: string) => void;
   extraRoutes?: ExtraRoute[];
 };
@@ -84,7 +86,7 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
 
 async function handle(req: IncomingMessage, res: ServerResponse, deps: AppDeps): Promise<void> {
   if (isDoorPath(req.url)) {
-    return handleDoor(req, res, { chat: deps.chat, members: deps.members, appOrigin: deps.config.appOrigin, limiter: deps.doorLimiter, version: deps.version, log: deps.log });
+    return handleDoor(req, res, { chat: deps.chat, members: deps.members, decisions: deps.decisions, appOrigin: deps.config.appOrigin, limiter: deps.doorLimiter, version: deps.version, log: deps.log });
   }
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
   if (!(req.url ?? '/').startsWith('/')) return sendJson(res, 400, { error: 'Bad request.' });
@@ -124,7 +126,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, deps: AppDeps):
     }
     for (const route of deps.extraRoutes ?? []) if (await route(req, res, url, ctx)) return;
   } catch (e) {
-    if (e instanceof ChatError || e instanceof MemberError || e instanceof SettingsError || e instanceof TaskError) return sendJson(res, 400, { error: e.message });
+    if (e instanceof ChatError || e instanceof MemberError || e instanceof SettingsError || e instanceof TaskError || e instanceof DecisionError) return sendJson(res, 400, { error: e.message });
     const status = e instanceof Error ? (e as Error & { status?: unknown }).status : undefined;
     if (typeof status === 'number' && status >= 400 && status < 500) return sendJson(res, status, { error: (e as Error).message });
     throw e;
@@ -305,6 +307,20 @@ async function apiRoute(req: IncomingMessage, res: ServerResponse, url: URL, met
     if (!owner()) return true;
     if (!deps.tasks) { sendJson(res, 404, { error: 'Task cards are off.' }); return true; }
     sendJson(res, 200, { task: deps.tasks.update(Number(taskUpdate[1]), await ctx.body()) });
+    return true;
+  }
+  if (p === '/api/decisions' && (method === 'GET' || method === 'POST')) {
+    if (!owner()) return true;
+    if (!deps.decisions) { sendJson(res, 404, { error: 'Decision ledger is off.' }); return true; }
+    if (method === 'POST') { sendJson(res, 200, { decision: deps.decisions.create(await ctx.body()) }); return true; }
+    sendJson(res, 200, { decisions: deps.decisions.list() });
+    return true;
+  }
+  const decisionUpdate = /^\/api\/decisions\/(\d+)$/.exec(p);
+  if (method === 'POST' && decisionUpdate) {
+    if (!owner()) return true;
+    if (!deps.decisions) { sendJson(res, 404, { error: 'Decision ledger is off.' }); return true; }
+    sendJson(res, 200, { decision: deps.decisions.update(Number(decisionUpdate[1]), await ctx.body()) });
     return true;
   }
   if (p === '/api/settings' && (method === 'GET' || method === 'POST')) {
